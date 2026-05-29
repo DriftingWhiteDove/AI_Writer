@@ -1,0 +1,852 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Novel Writer</title>
+<style>
+  :root { --bg: #0f0f13; --surface: #1a1a24; --surface2: #24243a; --border: #2e2e44; --text: #d4d4e8; --text-dim: #8888aa; --accent: #6c5ce7; --accent2: #a29bfe; --green: #00b894; --red: #e17055; --yellow: #fdcb6e; --radius: 10px; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: -apple-system, 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+  .sidebar { position: fixed; left: 0; top: 0; bottom: 0; width: 260px; background: var(--surface); border-right: 1px solid var(--border); padding: 20px; overflow-y: auto; z-index: 10; }
+  .sidebar h1 { font-size: 18px; margin-bottom: 20px; color: var(--accent2); }
+  .sidebar .book-item { padding: 10px 12px; border-radius: 8px; cursor: pointer; margin-bottom: 4px; transition: .15s; display: flex; justify-content: space-between; align-items: center; }
+  .sidebar .book-item:hover { background: var(--surface2); }
+  .sidebar .book-item.active { background: var(--accent); color: white; }
+  .sidebar .book-item .badge { font-size: 11px; background: var(--surface2); padding: 2px 8px; border-radius: 10px; color: var(--text-dim); }
+  .sidebar .book-item.active .badge { background: rgba(255,255,255,.2); color: white; }
+  .sidebar .new-book-btn { width: 100%; padding: 10px; background: var(--accent); color: white; border: none; border-radius: 8px; cursor: pointer; font-size: 14px; margin-top: 16px; }
+  .sidebar .new-book-btn:hover { background: var(--accent2); }
+
+  .main { margin-left: 260px; padding: 30px 40px; max-width: 1100px; }
+  .main h2 { font-size: 24px; margin-bottom: 4px; }
+  .main .subtitle { color: var(--text-dim); margin-bottom: 20px; font-size: 14px; }
+
+  .placeholder { text-align: center; padding: 80px 20px; color: var(--text-dim); }
+  .placeholder h2 { font-size: 28px; margin-bottom: 12px; color: var(--text); }
+  .placeholder p { font-size: 15px; line-height: 1.6; }
+
+  .tabs { display: flex; gap: 4px; margin-bottom: 20px; border-bottom: 1px solid var(--border); padding-bottom: 0; }
+  .tabs button { padding: 8px 18px; background: none; border: none; color: var(--text-dim); cursor: pointer; font-size: 14px; border-bottom: 2px solid transparent; margin-bottom: -1px; transition: .15s; }
+  .tabs button:hover { color: var(--text); }
+  .tabs button.active { color: var(--accent2); border-bottom-color: var(--accent2); }
+
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
+
+  .stats-row { display: flex; gap: 12px; margin-bottom: 20px; flex-wrap: wrap; }
+  .stat-card { background: var(--surface); padding: 14px 18px; border-radius: var(--radius); flex: 1; min-width: 120px; border: 1px solid var(--border); }
+  .stat-card .num { font-size: 22px; font-weight: 700; color: var(--accent2); }
+  .stat-card .label { font-size: 12px; color: var(--text-dim); margin-top: 4px; }
+
+  .chapter-list { background: var(--surface); border-radius: var(--radius); border: 1px solid var(--border); overflow: hidden; }
+  .chapter-item { display: flex; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--border); cursor: pointer; transition: .1s; }
+  .chapter-item:last-child { border-bottom: none; }
+  .chapter-item:hover { background: var(--surface2); }
+  .chapter-item .num { width: 50px; font-weight: 600; color: var(--accent2); }
+  .chapter-item .info { flex: 1; }
+  .chapter-item .info .title { font-size: 14px; }
+  .chapter-item .info .desc { font-size: 12px; color: var(--text-dim); margin-top: 2px; }
+  .chapter-item .status-dot { width: 8px; height: 8px; border-radius: 50%; margin-left: 10px; }
+  .chapter-item .status-dot.done { background: var(--green); }
+  .chapter-item .status-dot.pending { background: var(--text-dim); }
+
+  .chapter-view { background: var(--surface); border-radius: var(--radius); border: 1px solid var(--border); padding: 24px; }
+  .chapter-view .meta { display: flex; justify-content: space-between; margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+  .chapter-view .content { font-size: 15px; line-height: 1.8; white-space: pre-wrap; max-height: 60vh; overflow-y: auto; }
+  .chapter-view .content::-webkit-scrollbar { width: 6px; }
+  .chapter-view .content::-webkit-scrollbar-track { background: transparent; }
+  .chapter-view .content::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+  .action-bar { display: flex; gap: 8px; margin: 16px 0; flex-wrap: wrap; }
+  .action-bar button, .btn { padding: 8px 18px; border: none; border-radius: 8px; cursor: pointer; font-size: 13px; transition: .15s; }
+  .btn-primary { background: var(--accent); color: white; }
+  .btn-primary:hover { background: var(--accent2); }
+  .btn-secondary { background: var(--surface2); color: var(--text); }
+  .btn-secondary:hover { filter: brightness(1.2); }
+  .btn-danger { background: var(--red); color: white; }
+  .btn-success { background: var(--green); color: white; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+
+  .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.6); z-index: 100; display: none; align-items: center; justify-content: center; }
+  .modal-overlay.open { display: flex; }
+  .modal { background: var(--surface); border-radius: var(--radius); padding: 28px; width: 500px; max-width: 90vw; border: 1px solid var(--border); }
+  .modal h3 { margin-bottom: 16px; }
+  .modal input, .modal textarea, .modal select { width: 100%; padding: 10px 12px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color: var(--text); font-size: 14px; margin-bottom: 12px; font-family: inherit; }
+  .modal textarea { min-height: 80px; resize: vertical; }
+  .modal .btn-row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px; }
+
+  .loading { display: inline-block; width: 16px; height: 16px; border: 2px solid var(--text-dim); border-top-color: var(--accent2); border-radius: 50%; animation: spin .6s linear infinite; vertical-align: middle; margin-right: 6px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .issues-list { margin-top: 12px; }
+  .issue-item { padding: 8px 12px; background: rgba(225,112,85,.1); border-left: 3px solid var(--red); border-radius: 4px; margin-bottom: 6px; font-size: 13px; }
+
+  .memory-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .memory-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
+  .memory-card h4 { color: var(--accent2); margin-bottom: 8px; font-size: 14px; }
+  .memory-card .line { font-size: 13px; padding: 2px 0; color: var(--text-dim); }
+
+  @media (max-width: 768px) {
+    .sidebar { width: 100%; position: relative; height: auto; }
+    .main { margin-left: 0; padding: 20px; }
+    .memory-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<div class="sidebar">
+  <h1>✨ AI Novel Writer</h1>
+  <div id="bookList"></div>
+  <button class="new-book-btn" onclick="showCreateModal()">+ 创建新书</button>
+</div>
+
+<div class="main" id="mainArea">
+  <div class="placeholder" id="placeholder">
+    <h2>📖 选择一个作品</h2>
+    <p>从左侧选择已有作品，或点击「创建新书」开始。</p>
+  </div>
+  <div id="bookView" style="display:none"></div>
+</div>
+
+<!-- Create Modal -->
+<div class="modal-overlay" id="createModal">
+  <div class="modal">
+    <h3>创建新书</h3>
+    <textarea id="loglineInput" placeholder="一句话脑洞（小说核心设定），例如：法医穿越到古代破案"></textarea>
+    <input id="chaptersInput" type="number" value="50" placeholder="预计章节数">
+    <div class="btn-row">
+      <button class="btn btn-secondary" onclick="closeModal('createModal')">取消</button>
+      <button class="btn btn-primary" onclick="createBook()" id="createBtn">开始生成</button>
+    </div>
+  </div>
+</div>
+
+<!-- Write Modal -->
+<div class="modal-overlay" id="writeModal">
+  <div class="modal">
+    <h3>写章节</h3>
+    <p style="margin-bottom:12px;color:var(--text-dim)" id="writeInfo"></p>
+    <textarea id="extraInstruction" placeholder="额外要求（可选）：指定本章情节重点、注意衔接等" style="min-height:60px"></textarea>
+    <div class="btn-row">
+      <button class="btn btn-secondary" onclick="closeModal('writeModal')">取消</button>
+      <button class="btn btn-success" onclick="writeChapter()" id="writeBtn">开始写作</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let currentBook = null;
+let currentChapter = null;
+let allBooks = [];
+let lastCheckIssues = [];
+let currentBookData = null;
+
+// ── Navigation ─────────────────────────────────────────────────
+
+async function loadBooks() {
+  const res = await fetch('/api/books');
+  allBooks = await res.json();
+  const list = document.getElementById('bookList');
+  list.innerHTML = allBooks.map(b => `
+    <div class="book-item ${currentBook === b.name ? 'active' : ''}" onclick="selectBook('${b.name}')">
+      <span>${b.name}</span>
+      <span class="badge">${b.written}/${b.total}</span>
+    </div>
+  `).join('');
+}
+
+async function selectBook(name) {
+  currentBook = name;
+  currentChapter = null;
+  currentBookData = null;
+  loadBooks();
+  const res = await fetch(`/api/books/${encodeURIComponent(name)}`);
+  const book = await res.json();
+  currentBookData = book;
+  renderBookView(book);
+}
+
+// ── Book View ──────────────────────────────────────────────────
+
+function renderBookView(book) {
+  document.getElementById('placeholder').style.display = 'none';
+  const view = document.getElementById('bookView');
+  view.style.display = 'block';
+
+  const statsHtml = book.stats ? `
+    <div class="stats-row">
+      <div class="stat-card"><div class="num">${book.stats.total_words}</div><div class="label">总字数</div></div>
+      <div class="stat-card"><div class="num">${book.stats.avg_words_per_chapter}</div><div class="label">平均每章字数</div></div>
+      <div class="stat-card"><div class="num">${book.stats.avg_dialogue_ratio}%</div><div class="label">平均对话占比</div></div>
+      <div class="stat-card"><div class="num">${book.stats.chapter_count}</div><div class="label">已写章节</div></div>
+    </div>
+  ` : '';
+
+  view.innerHTML = `
+    <h2>《${book.title}》</h2>
+    <div class="subtitle">${book.genre} · ${book.logline}</div>
+    ${statsHtml}
+    <div id="writing-plan-summary" style="margin-bottom:16px;background:var(--surface);border-radius:var(--radius);border:1px solid var(--border);padding:16px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <strong>写作计划</strong>
+        <button class="btn btn-secondary" style="font-size:12px;padding:4px 12px;" onclick="loadWritingPlan(currentBook)">刷新</button>
+      </div>
+      <div id="plan-content">（加载中...）</div>
+    </div>
+    <div class="tabs">
+      <button class="active" onclick="switchTab(this, 'chapters')">章节</button>
+      <button onclick="switchTab(this, 'memory')">记忆</button>
+      <button onclick="switchTab(this, 'stats')">质量分析</button>
+      <button onclick="switchTab(this, 'brainstorm')">脑暴</button>
+      <button onclick="switchTab(this, 'analysis')">结构分析</button>
+    </div>
+    <div class="tab-content active" id="tab-chapters"></div>
+    <div class="tab-content" id="tab-memory"></div>
+    <div class="tab-content" id="tab-stats"></div>
+    <div class="tab-content" id="tab-brainstorm"></div>
+    <div class="tab-content" id="tab-analysis"></div>
+  `;
+  renderChapterList(book);
+  loadWritingPlan(book.name);
+}
+
+function switchTab(el, tab) {
+  document.querySelectorAll('.tabs button').forEach(b => b.classList.remove('active'));
+  el.classList.add('active');
+  document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+  document.getElementById('tab-' + tab).classList.add('active');
+  if (tab === 'memory') loadMemory(currentBook);
+  if (tab === 'stats') loadStats(currentBook);
+  if (tab === 'brainstorm') loadBrainstorm(currentBook);
+  if (tab === 'analysis') loadAnalysis(currentBook);
+}
+
+// ── Chapters Tab ──────────────────────────────────────────────
+
+function renderChapterList(book) {
+  const el = document.getElementById('tab-chapters');
+  let html = `<div class="action-bar">
+    <button class="btn btn-primary" onclick="showWriteModal()" ${book.last_chapter >= book.total ? 'disabled' : ''}>
+      写下一章 (第${book.last_chapter + 1}章)
+    </button>
+    <button class="btn btn-secondary" onclick="exportBook()">导出</button>
+  </div>`;
+  html += `<div class="chapter-list">`;
+  for (const ch of book.chapters) {
+    const done = ch.status === 'done';
+    html += `<div class="chapter-item" onclick="viewChapter(${ch.number})">
+      <span class="num">${ch.number}</span>
+      <div class="info">
+        <div class="title">${ch.title}</div>
+        <div class="desc">${ch.content?.slice(0, 60) || ''}</div>
+      </div>
+      <div class="status-dot ${done ? 'done' : 'pending'}"></div>
+    </div>`;
+  }
+  html += `</div>`;
+  el.innerHTML = html;
+}
+
+async function viewChapter(num) {
+  currentChapter = num;
+  const res = await fetch(`/api/books/${encodeURIComponent(currentBook)}/chapters/${num}`);
+  if (res.status === 404) {
+    alert('该章节不存在');
+    selectBook(currentBook);
+    return;
+  }
+  const data = await res.json();
+  const el = document.getElementById('tab-chapters');
+
+  // Highlight selected chapter
+  el.querySelectorAll('.chapter-item').forEach(item => item.style.background = '');
+
+  const total = currentBookData ? currentBookData.total : 0;
+  const hasPrev = num > 1;
+  const hasNext = num < total;
+
+  const stats = data.stats;
+  el.innerHTML = `
+    <div class="action-bar">
+      <button class="btn btn-secondary" onclick="renderChapterListFromCurrent()">← 列表</button>
+      <button class="btn btn-secondary" onclick="goToChapter(${num - 1})" ${hasPrev ? '' : 'disabled'}>上一章</button>
+      <button class="btn btn-secondary" onclick="goToChapter(${num + 1})" ${hasNext ? '' : 'disabled'}>下一章</button>
+      <button class="btn btn-primary" onclick="showRewriteModal(${num})">重写</button>
+      <button class="btn btn-secondary" onclick="checkChapter(${num})">检查问题</button>
+      <button class="btn btn-secondary" onclick="exportChapter(${num})">导出</button>
+      <button class="btn btn-danger" onclick="deleteChapter(${num})" style="margin-left:auto">删除本章</button>
+    </div>
+    <div class="stats-row">
+      <div class="stat-card"><div class="num">${stats.total_chars}</div><div class="label">字数</div></div>
+      <div class="stat-card"><div class="num">${stats.dialogue_ratio}%</div><div class="label">对话占比</div></div>
+      <div class="stat-card"><div class="num">${stats.short_para_ratio}%</div><div class="label">短段占比</div></div>
+      <div class="stat-card"><div class="num">${stats.paragraphs}</div><div class="label">段落数</div></div>
+    </div>
+    <div class="chapter-view">
+      <div class="meta">
+        <span>第${num}章</span>
+        <span>${stats.total_chars} 字</span>
+      </div>
+      <div class="content">${escapeHtml(data.text)}</div>
+    </div>
+    <div id="issues-${num}"></div>
+  `;
+}
+
+async function goToChapter(num) {
+  if (num < 1 || (currentBookData && num > currentBookData.total)) return;
+  viewChapter(num);
+}
+
+async function deleteChapter(num) {
+  if (!confirm(`确定要删除第 ${num} 章吗？\n\n删除后可以重新续写，但本章的手动修改将丢失。`)) return;
+
+  const btn = event.target;
+  btn.disabled = true; btn.textContent = '删除中...';
+
+  try {
+    const res = await fetch(`/api/books/${encodeURIComponent(currentBook)}/chapters/${num}`, {
+      method: 'DELETE',
+    });
+    const data = await res.json();
+    if (data.error) { alert('删除失败：' + data.error); return; }
+    selectBook(currentBook);
+  } catch (e) {
+    alert('删除失败：' + e.message);
+  }
+}
+
+function renderChapterListFromCurrent() {
+  if (currentBook) selectBook(currentBook);
+}
+
+async function checkChapter(num) {
+  const btn = event.target;
+  btn.disabled = true; btn.textContent = '检查中...';
+  const res = await fetch(`/api/books/${encodeURIComponent(currentBook)}/check/${num}`);
+  const data = await res.json();
+  btn.disabled = false; btn.textContent = '检查问题';
+
+  lastCheckIssues = data.issues || [];
+  const el = document.getElementById(`issues-${num}`);
+  if (!data.issues || data.issues.length === 0) {
+    el.innerHTML = '<div style="color:var(--green);margin-top:8px">✅ 未发现问题</div>';
+    lastCheckIssues = [];
+  } else {
+    el.innerHTML = '<div class="issues-list">' + data.issues.map(i =>
+      `<div class="issue-item"><strong>[${i.type}]</strong> ${i.desc}</div>`
+    ).join('') + `
+      <button class="btn btn-primary" style="margin-top:8px" onclick="rewriteWithIssues(${num})">
+        一键修复以上问题
+      </button>
+    </div>`;
+  }
+}
+
+async function rewriteWithIssues(num) {
+  if (!lastCheckIssues || lastCheckIssues.length === 0) return;
+  const btn = event.target;
+  btn.disabled = true; btn.innerHTML = '<span class="loading"></span> 修复中...';
+
+  try {
+    const res = await fetch(`/api/books/${encodeURIComponent(currentBook)}/rewrite/${num}`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({issues: lastCheckIssues}),
+    });
+    const data = await res.json();
+    if (data.error) { alert('修复失败：' + data.error); return; }
+    lastCheckIssues = [];
+    await selectBook(currentBook);
+    viewChapter(data.chapter);
+  } catch (e) {
+    alert('修复失败：' + e.message);
+  }
+}
+
+// ── Memory Tab ────────────────────────────────────────────────
+
+async function loadMemory(name) {
+  const el = document.getElementById('tab-memory');
+  el.innerHTML = '<div class="loading"></div> 加载中...';
+  const res = await fetch(`/api/books/${encodeURIComponent(name)}/memory`);
+  const data = await res.json();
+
+  let html = '<div class="memory-grid">';
+
+  // Characters
+  html += '<div class="memory-card"><h4>🎭 角色状态</h4>';
+  for (const [cname, card] of Object.entries(data.characters)) {
+    html += `<div class="line"><strong>${cname}</strong> (${card.role}) — ${card.status}</div>`;
+    if (card.recent_events.length) {
+      html += `<div class="line" style="font-size:12px;color:var(--text-dim)">最近：${card.recent_events.slice(-2).join('；')}</div>`;
+    }
+  }
+  html += '</div>';
+
+  // Plot arcs
+  html += '<div class="memory-card"><h4>📈 情节弧</h4>';
+  const active = data.plot_arcs?.active || [];
+  const resolved = data.plot_arcs?.resolved || [];
+  if (active.length) {
+    active.forEach(a => {
+      html += `<div class="line"><strong>${a.name}</strong> (进行中)</div>`;
+      if (a.events?.length) html += `<div class="line" style="font-size:12px">${a.events.slice(-1)}</div>`;
+    });
+  }
+  if (resolved.length) {
+    resolved.forEach(a => html += `<div class="line" style="color:var(--green)">✓ ${a.name}</div>`);
+  }
+  if (!active.length && !resolved.length) html += '<div class="line">暂无</div>';
+  html += '</div>';
+
+  // Chapter memories
+  html += '<div class="memory-card" style="grid-column:1/-1"><h4>📝 章节记忆</h4>';
+  const mems = data.chapter_memories || [];
+  if (mems.length) {
+    mems.slice(-10).reverse().forEach(ch => {
+      html += `<div class="line"><strong>第${ch.chapter}章</strong>：${ch.summary || ''}</div>`;
+    });
+  } else {
+    html += '<div class="line">暂无</div>';
+  }
+  html += '</div>';
+
+  // World
+  html += '<div class="memory-card"><h4>🌍 世界观</h4>';
+  const world = data.world || {};
+  const locs = world.locations || {};
+  if (Object.keys(locs).length) {
+    for (const [k, v] of Object.entries(locs)) {
+      html += `<div class="line"><strong>${k}</strong>：${v.status || v.description || ''}</div>`;
+    }
+  } else {
+    html += '<div class="line">暂无</div>';
+  }
+  html += '</div>';
+
+  html += '</div>';
+  el.innerHTML = html;
+}
+
+// ── Stats Tab ─────────────────────────────────────────────────
+
+async function loadStats(name) {
+  const el = document.getElementById('tab-stats');
+  el.innerHTML = '<div class="loading"></div> 加载中...';
+  const res = await fetch(`/api/books/${encodeURIComponent(name)}/stats`);
+  const data = await res.json();
+  const summary = data.summary || {};
+  const chapters = data.chapters || {};
+
+  let html = '<div class="stats-row">';
+  html += `<div class="stat-card"><div class="num">${summary.total_words || 0}</div><div class="label">总字数</div></div>`;
+  html += `<div class="stat-card"><div class="num">${summary.avg_words_per_chapter || 0}</div><div class="label">平均每章字数</div></div>`;
+  html += `<div class="stat-card"><div class="num">${summary.avg_dialogue_ratio || 0}%</div><div class="label">平均对话占比</div></div>`;
+  html += `<div class="stat-card"><div class="num">${summary.avg_short_para_ratio || 0}%</div><div class="label">短段占比</div></div>`;
+  html += '</div>';
+
+  html += '<div class="chapter-list"><div class="chapter-item" style="font-weight:600;cursor:default"><span class="num">章</span><span class="info" style="display:flex;gap:16px"><span>字数</span><span>对话%</span><span>短段%</span><span>段落</span></span></div>';
+  for (const [num, s] of Object.entries(chapters)) {
+    html += `<div class="chapter-item" style="cursor:default"><span class="num">${num}</span><span class="info" style="display:flex;gap:16px"><span>${s.total_chars}</span><span>${s.dialogue_ratio}%</span><span>${s.short_para_ratio}%</span><span>${s.paragraphs}</span></span></div>`;
+  }
+  html += '</div>';
+  el.innerHTML = html;
+}
+
+// ── Create Book ───────────────────────────────────────────────
+
+function showCreateModal() {
+  document.getElementById('loglineInput').value = '';
+  document.getElementById('chaptersInput').value = '50';
+  document.getElementById('createModal').classList.add('open');
+}
+
+async function createBook() {
+  const logline = document.getElementById('loglineInput').value.trim();
+  const chapters = parseInt(document.getElementById('chaptersInput').value) || 50;
+  if (!logline) return alert('请输入脑洞');
+  const btn = document.getElementById('createBtn');
+  btn.disabled = true; btn.innerHTML = '<span class="loading"></span> 生成中...';
+
+  try {
+    const res = await fetch('/api/books/create', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({logline, chapters}),
+    });
+    const data = await res.json();
+    if (data.error) { alert('失败：' + data.error); return; }
+    closeModal('createModal');
+    await loadBooks();
+    selectBook(data.title);
+  } catch (e) {
+    alert('创建失败：' + e.message);
+  } finally {
+    btn.disabled = false; btn.textContent = '开始生成';
+  }
+}
+
+// ── Write Chapter ─────────────────────────────────────────────
+
+function showWriteModal() {
+  document.getElementById('extraInstruction').value = '';
+  document.getElementById('writeInfo').textContent = `准备写第 ${allBooks.find(b=>b.name===currentBook)?.last_chapter + 1 || '?'} 章`;
+  document.getElementById('writeModal').classList.add('open');
+}
+
+function showRewriteModal(num) {
+  const hint = lastCheckIssues.length > 0
+    ? `检测到 ${lastCheckIssues.length} 个问题，将自动修复`
+    : '可指定修复方向';
+  document.getElementById('extraInstruction').value = '';
+  document.getElementById('writeInfo').textContent = `重写第 ${num} 章，${hint}`;
+  document.getElementById('writeModal').classList.add('open');
+  document.getElementById('writeModal').dataset.rewrite = num;
+}
+
+async function writeChapter() {
+  const extra = document.getElementById('extraInstruction').value.trim();
+  const rewriteNum = document.getElementById('writeModal').dataset.rewrite;
+  const btn = document.getElementById('writeBtn');
+  btn.disabled = true; btn.innerHTML = '<span class="loading"></span> 写作中...';
+
+  try {
+    let url = `/api/books/${encodeURIComponent(currentBook)}/write`;
+    const body = {extra_instruction: extra};
+    if (rewriteNum) {
+      url = `/api/books/${encodeURIComponent(currentBook)}/rewrite/${rewriteNum}`;
+      // Pass last check issues if available
+      if (lastCheckIssues.length > 0) {
+        body.issues = lastCheckIssues;
+      }
+    }
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(body),
+    });
+    const data = await res.json();
+    if (data.error) { alert('失败：' + data.error); return; }
+    closeModal('writeModal');
+    delete document.getElementById('writeModal').dataset.rewrite;
+    lastCheckIssues = [];
+    await selectBook(currentBook);
+    viewChapter(data.chapter);
+  } catch (e) {
+    alert('写作失败：' + e.message);
+  } finally {
+    btn.disabled = false; btn.textContent = '开始写作';
+  }
+}
+
+// ── Export ────────────────────────────────────────────────────
+
+async function exportChapter(num) {
+  const res = await fetch(`/api/books/${encodeURIComponent(currentBook)}/export`, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({chapter: num}),
+  });
+  const data = await res.json();
+  if (data.path) alert('导出成功：' + data.path);
+}
+
+async function exportBook() {
+  const res = await fetch(`/api/books/${encodeURIComponent(currentBook)}/export`, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({}),
+  });
+  const data = await res.json();
+  if (data.path) alert('导出成功：' + data.path);
+}
+
+// ── Utils ─────────────────────────────────────────────────────
+
+function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+function escapeHtml(str) { return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+// Close modal on overlay click
+document.querySelectorAll('.modal-overlay').forEach(el => {
+  el.addEventListener('click', e => { if (e.target === el) el.classList.remove('open'); });
+});
+
+// ── Writing Plan ────────────────────────────────────────────────
+
+async function loadWritingPlan(name) {
+  const el = document.getElementById('plan-content');
+  if (!el) return;
+  const res = await fetch(`/api/books/${encodeURIComponent(name)}/writing-plan`);
+  const data = await res.json();
+
+  if (!data.has_plan) {
+    el.innerHTML = `
+      <div style="color:var(--text-dim);font-size:13px">暂无写作计划</div>
+      <button class="btn btn-primary" style="margin-top:8px;font-size:12px" onclick="generateWritingPlan('${name}')">从大纲生成计划</button>
+    `;
+    return;
+  }
+
+  const p = data.progress || {};
+  const pct = p.progress_pct || 0;
+  el.innerHTML = `
+    <div style="font-size:13px;margin-bottom:6px">
+      进度：${p.written_chapters || 0}/${p.total_chapters || 0} (${pct}%)
+    </div>
+    <div style="background:var(--surface2);border-radius:6px;height:8px;overflow:hidden">
+      <div style="background:var(--green);width:${pct}%;height:100%;border-radius:6px;transition:.3s"></div>
+    </div>
+    <div style="margin-top:8px;font-size:12px;color:var(--text-dim)">
+      ${data.phase_summary ? data.phase_summary.map(ph => ph.phase).join(' → ') : ''}
+    </div>
+  `;
+}
+
+async function generateWritingPlan(name) {
+  const el = document.getElementById('plan-content');
+  el.innerHTML = '<div class="loading"></div> 生成中...';
+  try {
+    const res = await fetch(`/api/books/${encodeURIComponent(name)}/writing-plan/generate`, {
+      method: 'POST',
+    });
+    const data = await res.json();
+    if (data.success) {
+      alert('写作计划生成完成！');
+      loadWritingPlan(name);
+    } else {
+      alert('生成失败：' + (data.error || '未知错误'));
+    }
+  } catch (e) {
+    el.innerHTML = '生成失败：' + e.message;
+  }
+}
+
+// ── Brainstorming ───────────────────────────────────────────────
+
+async function loadBrainstorm(name) {
+  const el = document.getElementById('tab-brainstorm');
+  if (!el) return;
+  el.innerHTML = `
+    <div class="action-bar">
+      <button class="btn btn-primary" onclick="brainstormGenerate('plot_twist')">剧情转折</button>
+      <button class="btn btn-secondary" onclick="brainstormGenerate('character_arc')">角色发展</button>
+      <button class="btn btn-secondary" onclick="brainstormGenerate('subplot')">支线建议</button>
+      <button class="btn btn-secondary" onclick="showCustomBrainstorm()">自定义提问</button>
+    </div>
+    <div id="brainstorm-results" style="margin-top:12px;"></div>
+    <div id="brainstorm-history" style="margin-top:16px;"></div>
+  `;
+  await loadBrainstormHistory(name);
+}
+
+async function loadBrainstormHistory(name) {
+  const el = document.getElementById('brainstorm-history');
+  if (!el) return;
+  const res = await fetch(`/api/books/${encodeURIComponent(name)}/brainstorm/history`);
+  const data = await res.json();
+  const sessions = data.sessions || [];
+
+  if (sessions.length === 0) {
+    el.innerHTML = '<div style="color:var(--text-dim);margin-top:12px">暂无脑暴记录。选择一个类型开始脑暴。</div>';
+    return;
+  }
+
+  let html = '<div style="margin-top:12px;font-size:13px;color:var(--text-dim)"><strong>历史记录</strong></div>';
+  sessions.slice(-10).reverse().forEach(s => {
+    const sel = s.selected_index !== null ? '✅ 已采纳' : '';
+    html += `<div class="chapter-item" style="cursor:default">
+      <span class="num">${s.type_label}</span>
+      <div class="info">
+        <div class="title">${s.timestamp.slice(0,16)} ${sel}</div>
+        <div class="desc">${s.focus || s.type_label} ${s.ideas ? (s.ideas.length + '个方案') : ''}</div>
+      </div>
+    </div>`;
+  });
+  el.innerHTML = html;
+}
+
+async function brainstormGenerate(type) {
+  const name = currentBook;
+  const resultsEl = document.getElementById('brainstorm-results');
+  if (!resultsEl) return;
+  resultsEl.innerHTML = '<div class="loading"></div> 生成中...';
+
+  let focus = '';
+  if (type === 'custom' || type === 'character_arc') {
+    focus = prompt(type === 'custom' ? '请输入你想脑暴的具体问题：' : '指定角色名（可选）:') || '';
+  }
+
+  try {
+    const res = await fetch(`/api/books/${encodeURIComponent(name)}/brainstorm/generate`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({type, focus, count: 5}),
+    });
+    const data = await res.json();
+    if (data.error) { resultsEl.innerHTML = '失败：' + data.error; return; }
+
+    let html = `<div style="margin:12px 0;font-size:14px"><strong>${data.ideas.length} 个创意方案</strong></div>`;
+    data.ideas.forEach((idea, i) => {
+      const risk = idea.risk_level || '中';
+      const riskColor = risk === '高' ? 'var(--red)' : risk === '中' ? 'var(--yellow)' : 'var(--green)';
+      html += `<div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:14px;margin-bottom:10px">
+        <div style="display:flex;justify-content:space-between">
+          <strong>[${i+1}] ${idea.title}</strong>
+          <span style="font-size:12px;color:${riskColor}">${idea.type || ''} · ${risk}风险</span>
+        </div>
+        <div style="font-size:13px;color:var(--text-dim);margin:6px 0">${idea.description || ''}</div>
+        <div style="font-size:12px;color:var(--text-dim)">影响：${idea.impact || '—'}</div>
+        <button class="btn btn-success" style="margin-top:8px;font-size:12px" onclick="brainstormSelect('${data.session_id}', ${i})">采纳此方案</button>
+      </div>`;
+    });
+    resultsEl.innerHTML = html;
+    await loadBrainstormHistory(name);
+  } catch (e) {
+    resultsEl.innerHTML = '生成失败：' + e.message;
+  }
+}
+
+async function brainstormSelect(sessionId, ideaIndex) {
+  const name = currentBook;
+  try {
+    const res = await fetch(`/api/books/${encodeURIComponent(name)}/brainstorm/select`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({session_id: sessionId, idea_index: ideaIndex, create_arc: true}),
+    });
+    const data = await res.json();
+    if (data.success) {
+      alert('已采纳并保存为情节弧！后续写作时会自动参考。');
+      await loadBrainstormHistory(name);
+    } else {
+      alert('采纳失败：' + (data.error || ''));
+    }
+  } catch (e) {
+    alert('采纳失败：' + e.message);
+  }
+}
+
+function showCustomBrainstorm() {
+  brainstormGenerate('custom');
+}
+
+// ── Story Analysis ──────────────────────────────────────────────
+
+async function loadAnalysis(name) {
+  const el = document.getElementById('tab-analysis');
+  if (!el) return;
+  el.innerHTML = `
+    <div class="action-bar">
+      <button class="btn btn-primary" onclick="analyzeBook()">分析全书</button>
+      <button class="btn btn-secondary" onclick="analyzeTension()">张力曲线</button>
+    </div>
+    <div id="analysis-results" style="margin-top:12px;color:var(--text-dim)">选择一个分析类型开始。</div>
+  `;
+}
+
+async function analyzeBook() {
+  const name = currentBook;
+  const el = document.getElementById('analysis-results');
+  if (!el) return;
+  el.innerHTML = '<div class="loading"></div> 分析中...';
+
+  const res = await fetch(`/api/books/${encodeURIComponent(name)}/analyze/book`);
+  if (res.status === 400) { el.innerHTML = '暂无已写章节可供分析。'; return; }
+  const data = await res.json();
+  if (data.error) { el.innerHTML = '分析失败：' + data.error; return; }
+
+  let html = '<div class="stats-row">';
+  const s = data.summary || {};
+  html += `<div class="stat-card"><div class="num">${s.avg_tension || '-'}</div><div class="label">平均张力</div></div>`;
+  html += `<div class="stat-card"><div class="num">${s.avg_pacing || '-'}</div><div class="label">平均节奏</div></div>`;
+  html += `<div class="stat-card"><div class="num">${s.avg_dialogue || '-'}%</div><div class="label">平均对话占比</div></div>`;
+  html += `<div class="stat-card"><div class="num">${s.total_chapters || 0}</div><div class="label">已分析章节</div></div>`;
+  html += '</div>';
+
+  // Tension bars
+  const tension = data.tension_curve || [];
+  if (tension.length) {
+    html += '<div style="margin-top:16px;margin-bottom:8px"><strong>张力曲线</strong></div>';
+    html += '<div style="display:flex;align-items:end;gap:4px;height:100px;padding:10px 0;border-bottom:1px solid var(--border)">';
+    tension.forEach(t => {
+      const h = Math.max(6, (t.tension_level / 10) * 100);
+      html += `<div style="display:flex;flex-direction:column;align-items:center;flex:1">
+        <div style="width:100%;background:var(--accent);border-radius:4px 4px 0 0;height:${h}%;min-height:6px;transition:.3s" title="张力:${t.tension_level}"></div>
+        <span style="font-size:10px;color:var(--text-dim);margin-top:4px">${t.chapter}</span>
+      </div>`;
+    });
+    html += '</div>';
+  }
+
+  // Suggestions
+  const suggestions = data.suggestions || [];
+  if (suggestions.length) {
+    html += '<div style="margin-top:16px"><strong>改进建议</strong></div>';
+    suggestions.forEach(s => {
+      const color = s.priority === '高' ? 'var(--red)' : s.priority === '中' ? 'var(--yellow)' : 'var(--text-dim)';
+      html += `<div style="padding:8px 12px;margin:4px 0;border-left:3px solid ${color};background:var(--surface);border-radius:4px;font-size:13px">
+        <strong>[${s.priority}]</strong> 第${s.chapter}章：${s.action}
+      </div>`;
+    });
+  }
+
+  el.innerHTML = html;
+}
+
+async function analyzeTension() {
+  const name = currentBook;
+  const el = document.getElementById('analysis-results');
+  if (!el) return;
+  el.innerHTML = '<div class="loading"></div> 分析中...';
+
+  const res = await fetch(`/api/books/${encodeURIComponent(name)}/analyze/tension`);
+  const data = await res.json();
+  if (data.error) { el.innerHTML = '分析失败：' + data.error; return; }
+
+  let html = `<div class="stats-row">
+    <div class="stat-card"><div class="num">${data.overall_shape || '-'}</div><div class="label">整体形态</div></div>
+    <div class="stat-card" style="flex:2"><div class="num" style="font-size:14px">${data.analysis || ''}</div><div class="label">评价</div></div>
+  </div>`;
+
+  const points = data.tension_points || [];
+  if (points.length) {
+    html += '<div style="display:flex;align-items:end;gap:4px;height:100px;padding:10px 0;border-bottom:1px solid var(--border)">';
+    points.forEach(t => {
+      const h = Math.max(6, (t.tension_level / 10) * 100);
+      html += `<div style="display:flex;flex-direction:column;align-items:center;flex:1">
+        <div style="width:100%;background:var(--accent2);border-radius:4px 4px 0 0;height:${h}%;min-height:6px" title="${t.event || ''}"></div>
+        <span style="font-size:10px;color:var(--text-dim);margin-top:4px">${t.chapter}</span>
+      </div>`;
+    });
+    html += '</div>';
+  }
+
+  if (data.flat_zones && data.flat_zones.length) {
+    html += '<div style="margin-top:12px"><strong>张力不足区域</strong></div>';
+    data.flat_zones.forEach(z => {
+      html += `<div style="padding:6px 12px;margin:4px 0;border-left:3px solid var(--yellow);background:var(--surface);border-radius:4px;font-size:13px">
+        第${z.chapters}章：${z.reason}
+      </div>`;
+    });
+  }
+
+  if (data.adjustment_suggestions && data.adjustment_suggestions.length) {
+    html += '<div style="margin-top:12px"><strong>调整建议</strong></div>';
+    data.adjustment_suggestions.forEach(s => {
+      html += `<div style="padding:6px 12px;margin:4px 0;border-left:3px solid var(--accent);background:var(--surface);border-radius:4px;font-size:13px">
+        第${s.chapters}章：${s.suggestion}
+      </div>`;
+    });
+  }
+
+  el.innerHTML = html;
+}
+
+// Init
+loadBooks();
+</script>
+</body>
+</html>

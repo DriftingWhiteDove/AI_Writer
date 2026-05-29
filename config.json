@@ -1,0 +1,12 @@
+{
+  "provider": "deepseek",
+  "deepseek": {
+    "model": "deepseek-chat",
+    "max_tokens": 8192,
+    "temperature": 0.6
+  },
+  "platform": {
+    "name": "fanqie",
+    "chapter_length": 2000
+  }
+}
