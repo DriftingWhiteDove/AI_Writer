@@ -1,5 +1,11 @@
 # AI Novel Writer — AI 网文写作辅助工具
 
+<p>
+  <img src="https://img.shields.io/badge/Flask-3.0-000?logo=flask" alt="Flask">
+  <img src="https://img.shields.io/badge/DeepSeek-API-4A90D9" alt="DeepSeek">
+  <img src="https://img.shields.io/badge/license-MIT-yellow" alt="MIT">
+</p>
+
 基于 DeepSeek 的网络小说智能写作助手，支持章节生成、大纲规划、角色管理、情节脑暴等功能。
 
 ## 功能
