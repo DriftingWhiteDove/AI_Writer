@@ -33,11 +33,11 @@
 
 ```bash
 # 1. 安装依赖
-pip install flask openai
+pip install -r requirements.txt
 
 # 2. 配置 API 密钥
-# 复制 .env.example 为 .env，填入 API Key
 cp .env.example .env
+# 编辑 .env，填入你的 DeepSeek API Key
 
 # 3. 启动 Web 服务
 python web.py
